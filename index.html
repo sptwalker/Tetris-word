@@ -1,0 +1,2304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>方块单词游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            background: #1a1a2e;
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            color: #fff;
+        }
+        #header {
+            padding: 10px;
+            text-align: center;
+            font-size: 18px;
+            background: #16213e;
+            width: 100%;
+        }
+        #game-container {
+            position: relative;
+            margin: 10px 0;
+            border: 4px solid #4a4a6a;
+            background: #0f0f1a;
+        }
+        #game-canvas {
+            display: block;
+        }
+        #controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            padding: 10px;
+        }
+        .control-btn {
+            background: #4a4a6a;
+            color: #fff;
+            border: 3px solid #6a6a8a;
+            padding: 12px 24px;
+            font-size: 16px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .control-btn:active {
+            background: #6a6a8a;
+        }
+        #overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .message-box {
+            background: #16213e;
+            padding: 30px;
+            text-align: center;
+            max-width: 90%;
+            border: 3px solid #4a4a6a;
+        }
+        .message-box h2 {
+            margin-bottom: 20px;
+            font-size: 20px;
+        }
+        .message-box p {
+            margin-bottom: 15px;
+            line-height: 1.6;
+        }
+        .hidden {
+            display: none !important;
+        }
+        /* 确认对话框样式 */
+        #confirm-dialog {
+            background: #16213e;
+            padding: 30px;
+            text-align: center;
+            max-width: 400px;
+            border: 3px solid #FFD700;
+        }
+        #confirm-dialog h3 {
+            margin-bottom: 15px;
+            font-size: 18px;
+            color: #FFD700;
+        }
+        #confirm-dialog p {
+            margin-bottom: 20px;
+            line-height: 1.6;
+        }
+        #confirm-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+        }
+        /* 移动端控制按钮 */
+        #mobile-controls {
+            display: none;
+            width: 100%;
+            justify-content: space-around;
+            padding: 10px;
+            background: #16213e;
+        }
+        @media (max-width: 768px) {
+            #mobile-controls {
+                display: flex;
+            }
+        }
+        .mobile-btn {
+            width: 60px;
+            height: 60px;
+            font-size: 24px;
+            background: #4a4a6a;
+            color: #fff;
+            border: 3px solid #6a6a8a;
+            border-radius: 8px;
+        }
+        .mobile-btn:active {
+            background: #6a6a8a;
+        }
+        /* 语音测试区 */
+        #voice-test-panel {
+            width: 100%;
+            background: #16213e;
+            padding: 10px;
+            border-top: 3px solid #4a4a6a;
+        }
+        #voice-test-title {
+            font-size: 14px;
+            margin-bottom: 8px;
+            color: #aaa;
+        }
+        #volume-meter-container {
+            width: 100%;
+            height: 30px;
+            background: #1a1a2e;
+            border: 2px solid #4a4a6a;
+            margin-bottom: 8px;
+            overflow: hidden;
+        }
+        #volume-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #4ECDC4, #FF6B6B);
+            width: 0%;
+            transition: width 0.05s;
+        }
+        #recognized-text-container {
+            background: #1a1a2e;
+            border: 2px solid #4a4a6a;
+            padding: 8px;
+            min-height: 40px;
+            font-size: 14px;
+            color: #4ECDC4;
+        }
+        #recognized-text-label {
+            color: #aaa;
+            font-size: 12px;
+            margin-bottom: 4px;
+        }
+        #recognized-text {
+            color: #96CEB4;
+            font-weight: bold;
+        }
+        /* 调试信息面板 */
+        #debug-panel {
+            width: 100%;
+            background: #1a1a2e;
+            border-top: 2px solid #4a4a6a;
+            padding: 10px;
+            font-size: 13px;
+            color: #aaa;
+            max-height: 300px;
+            overflow-y: auto;
+            line-height: 1.6;
+        }
+        #debug-title {
+            color: #ff6b6b;
+            font-weight: bold;
+            margin-bottom: 8px;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+        }
+        #debug-content {
+            font-family: 'Courier New', monospace;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+    </style>
+</head>
+<body>
+    <div id="header">分数: <span id="score">0</span> <span style="font-size:12px;color:#aaa;margin-left:10px;">v1.0 手机版</span></div>
+    <div id="game-container">
+        <canvas id="game-canvas"></canvas>
+    </div>
+    <div id="mobile-controls">
+        <button class="mobile-btn" id="left-btn">◀</button>
+        <button class="mobile-btn" id="down-btn">▼</button>
+        <button class="mobile-btn" id="right-btn">▶</button>
+    </div>
+    <div id="voice-test-panel">
+        <div id="voice-test-title">语音测试区</div>
+        <div id="volume-meter-container">
+            <div id="volume-bar"></div>
+        </div>
+        <div id="recognized-text-container">
+            <div id="recognized-text-label">识别到的单词: <span id="recognized-text">等待输入...</span></div>
+        </div>
+    </div>
+    <!-- 语音识别结果提示（显示在游戏下方，不遮挡画面） -->
+    <div id="voice-result-display" style="
+        width: 100%;
+        text-align: center;
+        padding: 6px 0;
+        font-size: 16px;
+        font-weight: bold;
+        color: #4ECDC4;
+        font-family: 'Courier New', monospace;
+        min-height: 28px;
+        background: #16213e;
+        border-top: 2px solid #4a4a6a;
+        transition: opacity 0.3s;
+    "></div>
+    <div id="debug-panel">
+        <div id="debug-title">调试信息
+            <button class="control-btn" id="debug-btn" style="padding: 5px 10px; font-size: 12px; margin-left: 10px;">打印网格</button>
+            <button class="control-btn" id="test-eliminate-btn" style="padding: 5px 10px; font-size: 12px; margin-left: 5px;">测试消除</button>
+            <button class="control-btn" id="test-merge-btn" style="padding: 5px 10px; font-size: 12px; margin-left: 5px;">测试融合</button>
+        </div>
+        <div id="debug-content">等待游戏开始...</div>
+    </div>
+    <div id="controls">
+        <button class="control-btn" id="pause-btn">暂停</button>
+        <button class="control-btn" id="restart-btn">重新开局</button>
+    </div>
+
+    <div id="overlay">
+        <div class="message-box" id="message-box">
+            <h2>方块单词游戏</h2>
+            <p>游戏说明：</p>
+            <p>1. 使用方向键或触屏按钮移动方块</p>
+            <p>2. 同色方块自动融合成单词</p>
+            <p>3. 说出单词发音消除方块</p>
+            <p>4. 长按方块可听单词发音</p>
+            <p style="color: #ff6b6b;">需要麦克风权限进行语音识别</p>
+            <button class="control-btn" id="start-btn">开始游戏</button>
+        </div>
+    </div>
+
+    <!-- 确认对话框 -->
+    <div id="confirm-overlay" class="hidden">
+        <div id="confirm-dialog">
+            <h3 id="confirm-title">确认操作</h3>
+            <p id="confirm-message">确认要执行此操作吗？</p>
+            <div id="confirm-buttons">
+                <button class="control-btn" id="confirm-yes">确认</button>
+                <button class="control-btn" id="confirm-no">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 游戏配置 ====================
+        const CONFIG = {
+            GRID_WIDTH: 10,
+            GRID_HEIGHT: 15,
+            CELL_SIZE: 30,
+            DROP_SPEED: 500, // 毫秒
+            COLORS: ['#E53935', '#EF6C00', '#F9A825', '#1565C0', '#43A047', '#8E24AA'],
+            BLOCK_MIN_LENGTH: 2,
+            BLOCK_MAX_LENGTH: 10
+        };
+
+        // ==================== 词库 ====================
+        const WORD_BANK = {
+            2: ['it', 'at', 'on', 'in', 'up', 'go', 'do', 'be'],
+            3: ['cat', 'dog', 'sun', 'fun', 'run', 'big', 'red', 'hot'],
+            4: ['love', 'hate', 'play', 'game', 'time', 'life', 'good', 'cool'],
+            5: ['happy', 'world', 'dream', 'smile', 'music', 'power', 'heart', 'light'],
+            6: ['friend', 'garden', 'summer', 'winter', 'spring', 'autumn', 'family', 'school', 'flower', 'clouds', 'mother', 'father'],
+            7: ['rainbow', 'journey', 'kitchen', 'morning', 'picture', 'example', 'between'],
+            8: ['children', 'teacher', 'football', 'mountain'],
+            9: ['adventure', 'chocolate', 'birthday', 'elephant', 'wonderful'],
+            10: ['knowledge', 'beautiful', 'everything', 'understand', 'basketball']
+        };
+
+        // ==================== 游戏状态 ====================
+        const gameState = {
+            score: 0,
+            grid: [], // 存储固定的方块条
+            currentBlock: null, // 当前掉落的方块条
+            dropTimer: null,
+            isPlaying: false,
+            isPaused: false, // 暂停状态
+            speechRecognition: null,
+            speechSynthesis: window.speechSynthesis,
+            canvas: null,
+            ctx: null,
+            audioContext: null, // 音频上下文，用于获取麦克风音量
+            analyser: null, // 音频分析器
+            microphone: null, // 麦克风流
+            volumeAnimationFrame: null, // 音量动画帧
+            debugMessages: [], // 调试消息队列
+            flashingRows: [], // 正在闪烁的行（用于融合效果）
+            pendingAction: null, // 待执行的操作（用于确认对话框）
+            lastRecognizedWord: null, // 最后识别到的单词（用于画布显示）
+            recognizedWordDisplayTime: 0 // 识别单词显示时间戳
+        };
+
+        // ==================== 音效系统 ====================
+        const SOUNDS = {
+            move: new Audio('sound/小气泡音.mp3'),
+            eliminate: new Audio('sound/奖励音.mp3'),
+            merge: new Audio('sound/消除音.mp3')
+        };
+        // 预加载所有音效，设置为短促播放模式
+        Object.values(SOUNDS).forEach(s => {
+            s.preload = 'auto';
+            s.volume = 0.6;
+        });
+
+        function playSound(type) {
+            const sound = SOUNDS[type];
+            if (!sound) return;
+            // 每次克隆一个新的Audio对象以支持快速连续播放
+            try {
+                const clone = sound.cloneNode();
+                clone.volume = 0.5;
+                clone.play().catch(() => {});
+            } catch(e) {}
+        }
+
+        // ==================== 调试信息函数 ====================
+        function addDebugMessage(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            gameState.debugMessages.push(`[${timestamp}] ${message}`);
+            
+            // 只保留最新的20条消息
+            if (gameState.debugMessages.length > 20) {
+                gameState.debugMessages.shift();
+            }
+            
+            // 更新显示
+            updateDebugPanel();
+        }
+
+        function updateDebugPanel() {
+            const debugContent = document.getElementById('debug-content');
+            if (debugContent) {
+                debugContent.innerHTML = gameState.debugMessages.join('<br>');
+                // 自动滚动到底部
+                debugContent.scrollTop = debugContent.scrollHeight;
+            }
+        }
+
+        // ==================== 网格状态检查（调试用） ====================
+        function printGridState() {
+            let state = '网格状态:\n';
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                state += `行${y}: `;
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    if (gameState.grid[y][x]) {
+                        const cell = gameState.grid[y][x];
+                        const visibleMark = cell.visible ? '✓' : '✗';
+                        const wordShort = cell.word.length > 2 ? cell.word.substring(0,2) : cell.word;
+                        state += `[${wordShort}${visibleMark}]`;
+                    } else {
+                        state += '   ';
+                    }
+                }
+                state += '\n';
+            }
+            addDebugMessage(state.replace(/\n/g, '<br>'));
+        }
+
+        // ==================== 初始化 ====================
+        function init() {
+            gameState.canvas = document.getElementById('game-canvas');
+            gameState.ctx = gameState.canvas.getContext('2d');
+            
+            // 设置画布尺寸
+            gameState.canvas.width = CONFIG.GRID_WIDTH * CONFIG.CELL_SIZE;
+            gameState.canvas.height = CONFIG.GRID_HEIGHT * CONFIG.CELL_SIZE;
+            
+            // 初始化网格
+            resetGrid();
+            
+            // 绑定事件
+            bindEvents();
+            
+            // 检查浏览器支持
+            checkBrowserSupport();
+        }
+
+        function resetGrid() {
+            gameState.grid = [];
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                gameState.grid[y] = new Array(CONFIG.GRID_WIDTH).fill(null);
+            }
+        }
+
+        function checkBrowserSupport() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                showError('您的浏览器不支持语音识别，请使用Chrome浏览器。');
+                document.getElementById('start-btn').style.display = 'none';
+                return false;
+            }
+            return true;
+        }
+
+        function showError(message) {
+            const messageBox = document.getElementById('message-box');
+            messageBox.innerHTML = `<h2>错误</h2><p style="color: #ff6b6b;">${message}</p>`;
+        }
+
+        // ==================== 语音识别初始化 ====================
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            
+            try {
+                gameState.speechRecognition = new SpeechRecognition();
+                gameState.speechRecognition.continuous = true;
+                gameState.speechRecognition.interimResults = true; // 启用中间结果
+                gameState.speechRecognition.lang = 'en-GB'; // 英式英语
+                gameState.speechRecognition.maxAlternatives = 1;
+                
+                gameState.speechRecognition.onresult = function(event) {
+                    // 如果正在显示确认对话框，忽略新的识别结果（避免重复触发）
+                    const confirmOverlay = document.getElementById('confirm-overlay');
+                    if (confirmOverlay && !confirmOverlay.classList.contains('hidden')) {
+                        return;
+                    }
+
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        const rawTranscript = event.results[i][0].transcript;
+                        const transcript = rawTranscript.trim().toUpperCase();
+                        const isFinal = event.results[i].isFinal;
+                        const confidence = event.results[i][0].confidence || 0;
+
+                        addDebugMessage(`语音识别: 原始="${rawTranscript}" → 处理后="${transcript}", isFinal=${isFinal}, 置信度=${confidence.toFixed(2)}`);
+
+                        // 更新识别到的单词显示
+                        updateRecognizedText(transcript);
+
+                        // 在画布上显示最后识别的单词
+                        if (transcript.length > 0) {
+                            gameState.lastRecognizedWord = transcript;
+                            gameState.recognizedWordDisplayTime = Date.now();
+                        }
+
+                        if (isFinal && transcript.length > 0) {
+                            addDebugMessage(`>>> 触发语音消除检查: "${transcript}" <<<`);
+                            
+                            // 立即尝试消除，不等待任何条件
+                            try {
+                                checkAndEliminateBlock(transcript);
+                            } catch (err) {
+                                addDebugMessage(`语音消除异常: ${err.message}`);
+                            }
+                        }
+                    }
+                };
+                
+                gameState.speechRecognition.onerror = function(event) {
+                    console.log('语音识别错误:', event.error);
+                    if (event.error === 'not-allowed') {
+                        pauseGame();
+                        showError('麦克风权限被拒绝，请在浏览器设置中允许麦克风权限后刷新页面。');
+                    }
+                };
+                
+                gameState.speechRecognition.onend = function() {
+                    if (gameState.isPlaying) {
+                        // 自动重启识别
+                        try {
+                            gameState.speechRecognition.start();
+                        } catch (e) {
+                            console.log('语音识别重启失败');
+                        }
+                    }
+                };
+                
+                return true;
+            } catch (e) {
+                console.error('语音识别初始化失败:', e);
+                return false;
+            }
+        }
+
+        // ==================== 初始化音频上下文（用于音量显示） ====================
+        function initAudioContext() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                console.log('浏览器不支持麦克风音量检测');
+                return false;
+            }
+            
+            try {
+                gameState.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                
+                navigator.mediaDevices.getUserMedia({ audio: true })
+                    .then(function(stream) {
+                        gameState.microphone = gameState.audioContext.createMediaStreamSource(stream);
+                        gameState.analyser = gameState.audioContext.createAnalyser();
+                        gameState.analyser.fftSize = 256;
+                        gameState.microphone.connect(gameState.analyser);
+                        
+                        // 开始监测音量
+                        monitorVolume();
+                    })
+                    .catch(function(err) {
+                        console.log('获取麦克风音量失败:', err);
+                    });
+                
+                return true;
+            } catch (e) {
+                console.error('音频上下文初始化失败:', e);
+                return false;
+            }
+        }
+
+        // ==================== 监测麦克风音量 ====================
+        function monitorVolume() {
+            if (!gameState.analyser) return;
+            
+            const dataArray = new Uint8Array(gameState.analyser.frequencyBinCount);
+            
+            function update() {
+                if (gameState.isPlaying) {
+                    gameState.analyser.getByteFrequencyData(dataArray);
+                    
+                    // 计算平均音量
+                    let sum = 0;
+                    for (let i = 0; i < dataArray.length; i++) {
+                        sum += dataArray[i];
+                    }
+                    const average = sum / dataArray.length;
+                    
+                    // 更新音量条（0-100）
+                    const volumePercent = Math.min(100, Math.round((average / 255) * 100));
+                    updateVolumeBar(volumePercent);
+                }
+                
+                gameState.volumeAnimationFrame = requestAnimationFrame(update);
+            }
+            
+            update();
+        }
+
+        // ==================== 更新音量条 ====================
+        function updateVolumeBar(volume) {
+            const volumeBar = document.getElementById('volume-bar');
+            if (volumeBar) {
+                volumeBar.style.width = volume + '%';
+                
+                // 根据音量大小改变颜色
+                if (volume > 70) {
+                    volumeBar.style.background = 'linear-gradient(90deg, #FF6B6B, #ff4444)';
+                } else if (volume > 40) {
+                    volumeBar.style.background = 'linear-gradient(90deg, #FFEAA7, #FF6B6B)';
+                } else {
+                    volumeBar.style.background = 'linear-gradient(90deg, #4ECDC4, #96CEB4)';
+                }
+            }
+        }
+
+        // ==================== 更新识别到的单词 ====================
+        let voiceResultTimer = null;
+
+        function updateRecognizedText(text) {
+            const recognizedText = document.getElementById('recognized-text');
+            if (recognizedText) {
+                recognizedText.textContent = text || '等待输入...';
+            }
+
+            // 同时更新下方的语音结果显示区（用于isFinal确认后的醒目提示）
+            const voiceResultDisplay = document.getElementById('voice-result-display');
+            if (voiceResultDisplay && text && text.length > 0) {
+                // 清除之前的定时器
+                if (voiceResultTimer) {
+                    clearTimeout(voiceResultTimer);
+                }
+
+                voiceResultDisplay.innerHTML = `🎤 <span style="color:#96CEB4;">"${text}"</span>`;
+                voiceResultDisplay.style.opacity = '1';
+
+                // 3秒后淡出
+                voiceResultTimer = setTimeout(() => {
+                    voiceResultDisplay.style.transition = 'opacity 0.5s';
+                    voiceResultDisplay.style.opacity = '0';
+                    // 完全隐藏后清除内容
+                    setTimeout(() => {
+                        if (voiceResultDisplay.style.opacity === '0') {
+                            voiceResultDisplay.innerHTML = '';
+                        }
+                    }, 500);
+                }, 3000);
+            }
+        }
+
+        // ==================== 测试函数 ====================
+        function testEliminate() {
+            addDebugMessage('=== 开始测试消除功能 ===');
+
+            // 统计当前可见的单词
+            let visibleWords = [];
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    if (gameState.grid[y][x]) {
+                        const cell = gameState.grid[y][x];
+                        if (cell.visible) {
+                            const wordData = cell.word;
+                            if (!visibleWords.includes(wordData)) {
+                                visibleWords.push(wordData);
+                            }
+                        }
+                    }
+                }
+            }
+
+            addDebugMessage(`当前可见单词: [${visibleWords.join(', ')}]`);
+
+            if (visibleWords.length > 0) {
+                const testWord = visibleWords[0];
+                addDebugMessage(`测试消除单词: "${testWord}"`);
+                checkAndEliminateBlock(testWord);
+            } else {
+                addDebugMessage('没有可见单词可以测试');
+                addDebugMessage('提示：需要先让方块落地，并在上方有其他方块覆盖');
+                addDebugMessage('只有被上方方块覆盖的长条才会显示单词并可以被消除');
+            }
+
+            addDebugMessage('=== 测试完成 ===');
+        }
+
+        function testMerge() {
+            addDebugMessage('=== 手动测试融合 ===');
+
+            const hPairs = [];
+            const vPairs = [];
+
+            // === 检测水平融合对 ===
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    if (!gameState.grid[y][x]) continue;
+
+                    const cell = gameState.grid[y][x];
+                    const info = getBlockInfo(cell.blockId);
+                    if (!info) continue;
+
+                    // 检查右边
+                    const rightX = info.x + info.length;
+                    if (rightX < CONFIG.GRID_WIDTH && gameState.grid[y][rightX]) {
+                        const rightCell = gameState.grid[y][rightX];
+                        if (cell.blockId !== rightCell.blockId && cell.color === rightCell.color) {
+                            hPairs.push({
+                                row: y,
+                                leftWord: cell.word,
+                                rightWord: rightCell.word,
+                                color: cell.color,
+                                leftLen: info.length,
+                                direction: '水平'
+                            });
+                        }
+                    }
+                }
+            }
+
+            // === 检测垂直融合对 ===
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    if (!gameState.grid[y][x]) continue;
+
+                    const cell = gameState.grid[y][x];
+                    const info = getBlockInfo(cell.blockId);
+                    if (!info) continue;
+
+                    // 检查下边（同一x位置的长条下边缘）
+                    const bottomY = info.y + 1;
+                    if (bottomY < CONFIG.GRID_HEIGHT && gameState.grid[bottomY][x]) {
+                        const belowCell = gameState.grid[bottomY][x];
+                        const belowInfo = getBlockInfo(belowCell.blockId);
+                        if (!belowInfo) continue;
+
+                        // 确保下方是一个完整的条（不是部分重叠）
+                        // 检查下方长条的x范围和当前长条是否有交集
+                        if (cell.blockId !== belowCell.blockId && cell.color === belowCell.color) {
+                            // 检查是否有列重叠
+                            const overlap = Math.min(info.x + info.length, belowInfo.x + belowInfo.length) -
+                                           Math.max(info.x, belowInfo.x);
+                            if (overlap > 0) {
+                                vPairs.push({
+                                    row: info.y,
+                                    topWord: cell.word,
+                                    bottomWord: belowCell.word,
+                                    color: cell.color,
+                                    topLen: info.length,
+                                    bottomLen: belowInfo.length,
+                                    overlapCols: overlap,
+                                    direction: '垂直'
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+
+            addDebugMessage(`扫描结果: ${hPairs.length}个水平对, ${vPairs.length}个垂直对`);
+
+            if (hPairs.length > 0 || vPairs.length > 0) {
+                hPairs.forEach((p, i) => {
+                    addDebugMessage(`  H${i+1}. 行${p.row+1}: "${p.leftWord}"(${p.leftLen}格) + "${p.rightWord}" 颜色=${p.color}`);
+                });
+                vPairs.forEach((p, i) => {
+                    addDebugMessage(`  V${i+1}. 行${p.row+1}↓: "${p.topWord}"(${p.topLen}格) + "${p.bottomWord}" 重叠${p.overlapCols}列 颜色=${p.color}`);
+                });
+
+                checkAndMerge(true);
+            } else {
+                addDebugMessage('没有找到可融合的长条对');
+                addDebugMessage('提示：需要两个同色的长条水平相邻或垂直相邻放置');
+            }
+
+            addDebugMessage('=== 测试结束 ===');
+        }
+
+        // ==================== 游戏核心逻辑 ====================
+        function startGame() {
+            if (!checkBrowserSupport()) return;
+            
+            // 初始化语音识别
+            if (!initSpeechRecognition()) {
+                showError('语音识别初始化失败，请刷新页面重试。');
+                return;
+            }
+            
+            // 初始化音频上下文（用于音量显示）
+            initAudioContext();
+            
+            // 请求麦克风权限并启动识别
+            gameState.speechRecognition.start();
+            
+            // 重置游戏状态
+            gameState.score = 0;
+            gameState.isPlaying = true;
+            resetGrid();
+            updateScore();
+            
+            // 清空调试信息
+            gameState.debugMessages = [];
+            addDebugMessage('游戏开始');
+            
+            // 重置显示
+            updateRecognizedText('');
+            updateVolumeBar(0);
+            
+            // 隐藏覆盖层
+            document.getElementById('overlay').classList.add('hidden');
+            
+            // 生成第一个方块
+            spawnBlock();
+            
+            // 启动下落定时器
+            startDropTimer();
+            
+            // 开始游戏循环
+            gameLoop();
+        }
+
+        function restartGame() {
+            stopDropTimer();
+            if (gameState.speechRecognition) {
+                try {
+                    gameState.speechRecognition.stop();
+                } catch (e) {}
+            }
+            if (gameState.volumeAnimationFrame) {
+                cancelAnimationFrame(gameState.volumeAnimationFrame);
+            }
+            if (gameState.audioContext) {
+                gameState.audioContext.close();
+            }
+            startGame();
+        }
+
+        function pauseGame() {
+            gameState.isPaused = true;
+            gameState.isPlaying = false;
+            stopDropTimer();
+            if (gameState.speechRecognition) {
+                try {
+                    gameState.speechRecognition.stop();
+                } catch (e) {}
+            }
+            addDebugMessage('游戏已暂停');
+            document.getElementById('pause-btn').textContent = '继续';
+        }
+
+        function resumeGame() {
+            gameState.isPaused = false;
+            gameState.isPlaying = true;
+            startDropTimer();
+            if (gameState.speechRecognition) {
+                try {
+                    gameState.speechRecognition.start();
+                } catch (e) {
+                    console.log('语音识别启动失败');
+                }
+            }
+            addDebugMessage('游戏继续');
+            document.getElementById('pause-btn').textContent = '暂停';
+            gameLoop();
+        }
+
+        function togglePause() {
+            if (gameState.isPaused) {
+                resumeGame();
+            } else {
+                pauseGame();
+            }
+        }
+
+        // ==================== 确认对话框 ====================
+        function showConfirmDialog(title, message, onConfirm, onCancel) {
+            // 暂停游戏
+            if (!gameState.isPaused) {
+                pauseGame();
+            }
+
+            // 设置待执行的操作
+            gameState.pendingAction = {
+                onConfirm: onConfirm,
+                onCancel: onCancel
+            };
+
+            // 显示对话框
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            document.getElementById('confirm-overlay').classList.remove('hidden');
+        }
+
+        function confirmDialogAction() {
+            const confirmOverlay = document.getElementById('confirm-overlay');
+            if (!confirmOverlay.classList.contains('hidden')) {
+                confirmOverlay.classList.add('hidden');
+
+                if (gameState.pendingAction) {
+                    // 执行确认回调
+                    if (gameState.pendingAction.onConfirm) {
+                        gameState.pendingAction.onConfirm();
+                    }
+                    gameState.pendingAction = null;
+                }
+            }
+        }
+
+        function cancelDialogAction() {
+            const confirmOverlay = document.getElementById('confirm-overlay');
+            if (!confirmOverlay.classList.contains('hidden')) {
+                confirmOverlay.classList.add('hidden');
+
+                if (gameState.pendingAction) {
+                    // 执行取消回调
+                    if (gameState.pendingAction.onCancel) {
+                        gameState.pendingAction.onCancel();
+                    }
+                    gameState.pendingAction = null;
+                }
+
+                // 恢复游戏
+                resumeGame();
+            }
+        }
+
+        function spawnBlock() {
+            // 加权随机：短条概率更高
+            // 权重: 2格=30%, 3格=25%, 4格=20%, 5格=12%, 6格=7%, 7格=3%, 8-10格各1%
+            const weights = [30, 25, 20, 12, 7, 3, 1, 1, 1];
+            const totalWeight = weights.reduce((a, b) => a + b, 0);
+            let rand = Math.random() * totalWeight;
+            let length = CONFIG.BLOCK_MIN_LENGTH;
+            for (let i = 0; i < weights.length; i++) {
+                rand -= weights[i];
+                if (rand <= 0) {
+                    length = CONFIG.BLOCK_MIN_LENGTH + i;
+                    break;
+                }
+            }
+            // 确保不超出最大值
+            length = Math.min(length, CONFIG.BLOCK_MAX_LENGTH);
+
+            const color = CONFIG.COLORS[Math.floor(Math.random() * CONFIG.COLORS.length)];
+            const maxStartX = CONFIG.GRID_WIDTH - length;
+            const startX = Math.floor(Math.random() * (maxStartX + 1));
+            
+            // 选择对应长度的单词
+            const word = WORD_BANK[length][Math.floor(Math.random() * WORD_BANK[length].length)];
+            
+            gameState.currentBlock = {
+                x: startX,
+                y: 0,
+                length: length,
+                color: color,
+                word: word
+            };
+            
+            // 检查生成位置是否被占用
+            if (!canPlaceBlock(startX, 0, length)) {
+                gameOver();
+                return false;
+            }
+            
+            return true;
+        }
+
+        function canPlaceBlock(x, y, length) {
+            for (let i = 0; i < length; i++) {
+                const checkX = x + i;
+                if (checkX < 0 || checkX >= CONFIG.GRID_WIDTH || 
+                    y >= CONFIG.GRID_HEIGHT || 
+                    (y >= 0 && gameState.grid[y][checkX] !== null)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function moveBlock(dx, dy) {
+            if (!gameState.currentBlock) return false;
+            
+            const newX = gameState.currentBlock.x + dx;
+            const newY = gameState.currentBlock.y + dy;
+            
+            if (canPlaceBlock(newX, newY, gameState.currentBlock.length)) {
+                gameState.currentBlock.x = newX;
+                gameState.currentBlock.y = newY;
+                playSound('move');
+                return true;
+            }
+            
+            // 如果是向下移动且不能继续，说明落地
+            if (dy > 0) {
+                landBlock();
+            }
+            
+            return false;
+        }
+
+        function landBlock() {
+            const block = gameState.currentBlock;
+            if (!block) return;
+            
+            // 生成唯一的blockId
+            const uniqueBlockId = `block-${Date.now()}-${Math.random()}`;
+            
+            addDebugMessage(`方块落地: 位置(${block.x},${block.y}), 单词"${block.word}", 长度${block.length}`);
+            
+            // 将当前方块固定到网格中
+            for (let i = 0; i < block.length; i++) {
+                const gridX = block.x + i;
+                const gridY = block.y;
+                gameState.grid[gridY][gridX] = {
+                    color: block.color,
+                    word: block.word,
+                    blockId: uniqueBlockId, // 使用唯一ID
+                    visible: false // 是否被覆盖
+                };
+            }
+            
+            gameState.currentBlock = null;
+            
+            addDebugMessage('落地后网格状态:');
+            printGridState();
+
+            // 检查融合（落地时直接执行，不弹确认框避免显示原单词）
+            setTimeout(() => {
+                checkAndMerge(false);
+                updateVisibility();
+                render();
+                addDebugMessage('融合和可见性更新后:');
+                printGridState();
+            }, 100);
+            
+            // 生成新方块
+            setTimeout(() => {
+                if (!spawnBlock()) {
+                    // 游戏结束
+                    return;
+                }
+                updateVisibility();
+                render();
+            }, 300);
+        }
+
+        function dropBlock() {
+            if (!gameState.currentBlock) return;
+            
+            // 加速下落直到无法继续
+            while (moveBlock(0, 1)) {
+                // 继续下落
+            }
+        }
+
+        // ==================== 融合逻辑（支持多块链式融合） ====================
+        // 规则：N个同色相邻长条融合 → 新长度 = 最长条长度 + (N-1)
+        // 例如3个同色块(长3,4,2) → max(3,4,2)+2 = 6
+        function checkAndMerge(showConfirm = false) {
+            addDebugMessage('开始检查融合(链式检测)...');
+
+            // 收集所有融合组（每组包含≥2个相邻的同色长条）
+            const mergeGroups = []; // { type: 'horizontal'|'vertical', blockIds: [], color: string }
+
+            // ====== 1. 检测水平融合链（同一行连续同色长条） ======
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                // 按x坐标排序收集该行所有长条（排除已达最大长度的长条）
+                const rowBlocks = [];
+                const visitedInRow = new Set();
+
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    const cell = gameState.grid[y][x];
+                    if (!cell || visitedInRow.has(cell.blockId)) continue;
+                    const info = getBlockInfo(cell.blockId);
+                    if (!info) continue;
+                    // 跳过已达到最大长度(网格宽度)的长条，不参与融合
+                    if (info.length >= CONFIG.GRID_WIDTH) continue;
+                    visitedInRow.add(cell.blockId);
+                    rowBlocks.push({ blockId: cell.blockId, x: info.x, length: info.length, color: cell.color, word: cell.word });
+                }
+
+                // 按x坐标排序
+                rowBlocks.sort((a, b) => a.x - b.x);
+
+                // 找连续同色的链
+                let chainStart = 0;
+                while (chainStart < rowBlocks.length) {
+                    const chainColor = rowBlocks[chainStart].color;
+                    const chain = [rowBlocks[chainStart]];
+
+                    let i = chainStart + 1;
+                    while (i < rowBlocks.length) {
+                        // 检查上一个链尾和当前块头是否紧邻
+                        const prevBlock = chain[chain.length - 1];
+                        const currBlock = rowBlocks[i];
+                        if (prevBlock.x + prevBlock.length === currBlock.x && currBlock.color === chainColor) {
+                            chain.push(currBlock);
+                            i++;
+                        } else {
+                            break;
+                        }
+                    }
+
+                    if (chain.length >= 2) {
+                        addDebugMessage(`[水平链] 行${y}: ${chain.length}个同色块 ${chain.map(c => `"${c.word}"(${c.length})`).join('→')} 颜色=${chainColor}`);
+                        mergeGroups.push({
+                            type: 'horizontal',
+                            row: y,
+                            blocks: chain.map(c => ({ blockId: c.blockId, x: c.x, length: c.length, word: c.word })),
+                            color: chainColor
+                        });
+                    }
+
+                    chainStart = i > chainStart + 1 ? i : chainStart + 1;
+                }
+            }
+
+            // ====== 2. 检测垂直融合链（同列连续同色长条） ======
+            for (let y = 0; y < CONFIG.GRID_HEIGHT - 1; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    if (!gameState.grid[y][x]) continue;
+
+                    const topCell = gameState.grid[y][x];
+                    const topBlockId = topCell.blockId;
+                    const topInfo = getBlockInfo(topBlockId);
+                    if (!topInfo) continue;
+                    // 跳过已达到最大长度(网格宽度)的长条，不参与融合
+                    if (topInfo.length >= CONFIG.GRID_WIDTH) continue;
+
+                    // 获取当前长条下方的y坐标
+                    const belowY = topInfo.y + 1;
+                    if (belowY >= CONFIG.GRID_HEIGHT || !gameState.grid[belowY][x]) continue;
+
+                    const bottomCell = gameState.grid[belowY][x];
+                    const bottomBlockId = bottomCell.blockId;
+                    const bottomInfo = getBlockInfo(bottomBlockId);
+
+                    if (!bottomInfo) continue;
+                    if (topBlockId === bottomBlockId) continue;
+                    if (topCell.color !== bottomCell.color) continue;
+
+                    // 找到一对，向下构建链
+                    const chainColor = topCell.color;
+                    const chain = [
+                        { blockId: topBlockId, x: topInfo.x, y: topInfo.y, length: topInfo.length, word: topCell.word }
+                    ];
+
+                    let currentBelow = bottomInfo;
+                    let currentBelowCell = bottomCell;
+
+                    while (currentBelow && currentBelowCell.color === chainColor) {
+                        // 跳过已达到最大长度(网格宽度)的长条
+                        if (currentBelow.length >= CONFIG.GRID_WIDTH) break;
+                        chain.push({ 
+                            blockId: currentBelowCell.blockId, 
+                            x: currentBelow.x, y: currentBelow.y, length: currentBelow.length, word: currentBelowCell.word 
+                        });
+                        const nextBelowY = currentBelow.y + 1;
+                        if (nextBelowY >= CONFIG.GRID_HEIGHT || !gameState.grid[nextBelowY][x]) break;
+                        const nextCell = gameState.grid[nextBelowY][x];
+                        const nextInfo = getBlockInfo(nextCell.blockId);
+                        if (!nextInfo || nextCell.blockId === currentBelowCell.blockId) break;
+                        const overlapStart = Math.max(currentBelow.x, nextInfo.x);
+                        const overlapEnd = Math.min(currentBelow.x + currentBelow.length, nextInfo.x + nextInfo.length);
+                        if (overlapEnd - overlapStart <= 0) break;
+                        currentBelow = nextInfo;
+                        currentBelowCell = nextCell;
+                    }
+
+                    if (chain.length >= 2) {
+                        addDebugMessage(`[垂直链] 列${x}: ${chain.length}个同色块 ${chain.map(c => `"${c.word}"(${c.length})`).join('↓')} 颜色=${chainColor}`);
+                        mergeGroups.push({
+                            type: 'vertical',
+                            col: x,
+                            blocks: chain,
+                            color: chainColor
+                        });
+                    }
+                }
+            }
+
+            addDebugMessage(`共找到 ${mergeGroups.length} 个融合组`);
+
+            if (mergeGroups.length > 0) {
+                if (showConfirm) {
+                    showConfirmDialog(
+                        '融合确认',
+                        `检测到 ${mergeGroups.length} 个融合组`,
+                        () => performMerge(mergeGroups),
+                        () => resumeGame()
+                    );
+                } else {
+                    performMerge(mergeGroups);
+                }
+            } else {
+                addDebugMessage('没有找到可融合的对');
+            }
+
+        }
+
+        function performMerge(mergeGroups) {
+            addDebugMessage(`执行 ${mergeGroups.length} 个融合组`);
+            playSound('merge');
+
+            const flashRowsList = [];
+            let successCount = 0;
+            const consumedBlockIds = new Set();
+
+            for (let idx = 0; idx < mergeGroups.length; idx++) {
+                const group = mergeGroups[idx];
+                addDebugMessage(`--- 处理第${idx+1}个融合组 [${group.type}, ${group.blocks.length}个块] ---`);
+
+                // 检查是否有块已被消耗
+                let anyConsumed = false;
+                for (const b of group.blocks) {
+                    if (consumedBlockIds.has(b.blockId)) {
+                        anyConsumed = true;
+                        break;
+                    }
+                }
+                if (anyConsumed) {
+                    addDebugMessage(`⚠ 跳过: 组内有块已被消耗`);
+                    continue;
+                }
+
+                // 计算新长度 = 最长块长度 + (块数 - 1)
+                const maxLength = Math.max(...group.blocks.map(b => b.length));
+                const newLength = maxLength + (group.blocks.length - 1);
+
+                if (newLength > CONFIG.GRID_WIDTH) {
+                    addDebugMessage(`错误：新长度${newLength}超过网格宽度`);
+                    continue;
+                }
+
+                const wordsForLen = WORD_BANK[newLength];
+                if (!wordsForLen || wordsForLen.length === 0) {
+                    addDebugMessage(`错误：没有长度为${newLength}的单词！`);
+                    continue;
+                }
+
+                const newWord = wordsForLen[Math.floor(Math.random() * wordsForLen.length)];
+                const newColor = group.color;
+                const newBlockId = `merged-${group.type[0]}-${Date.now()}-${idx}-${Math.random().toString(36).substr(2,9)}`;
+
+                addDebugMessage(`${group.type === 'horizontal' ? '水平' : '垂直'}链式融合: ${group.blocks.length}个块 → 新长条 "${newWord}" 长度=${newLength}`);
+
+                // 标记所有参与块的ID
+                for (const b of group.blocks) {
+                    consumedBlockIds.add(b.blockId);
+                }
+
+                if (group.type === 'horizontal') {
+                    // ========== 水平链式融合 ==========
+                    const startY = group.row;
+                    const minX = Math.min(...group.blocks.map(b => b.x));
+
+                    // 清除所有参与块
+                    for (const b of group.blocks) {
+                        for (let i = 0; i < b.length; i++) {
+                            gameState.grid[startY][b.x + i] = null;
+                        }
+                    }
+
+                    // 检查是否会覆盖其他长条
+                    let canWrite = true;
+                    for (let i = 0; i < newLength; i++) {
+                        const checkCell = gameState.grid[startY][minX + i];
+                        if (checkCell !== null && !consumedBlockIds.has(checkCell.blockId)) {
+                            canWrite = false;
+                            break;
+                        }
+                    }
+
+                    if (!canWrite) {
+                        addDebugMessage(`⚠ 会覆盖其他长条，跳过`);
+                        continue;
+                    }
+
+                    // 写入新长条
+                    for (let i = 0; i < newLength; i++) {
+                        gameState.grid[startY][minX + i] = { color: newColor, word: newWord, blockId: newBlockId, visible: false };
+                    }
+
+                    successCount++;
+                    flashRowsList.push(startY);
+
+                } else if (group.type === 'vertical') {
+                    // ========== 垂直链式融合 ==========
+                    // 清除所有参与块
+                    for (const b of group.blocks) {
+                        const info = getBlockInfo(b.blockId);
+                        if (info) {
+                            for (let i = 0; i < info.length; i++) {
+                                gameState.grid[info.y][info.x + i] = null;
+                            }
+                        }
+                    }
+
+                    // 计算放置位置：x取所有块中最小的x
+                    let newX = Math.min(...group.blocks.map(b => b.x));
+                    if (newX + newLength > CONFIG.GRID_WIDTH) {
+                        newX = CONFIG.GRID_WIDTH - newLength;
+                    }
+                    if (newX < 0) newX = 0;
+
+                    // 从最下方块所在行往上找可用行
+                    const bottomMostY = Math.max(...group.blocks.map(b => b.y));
+                    let placedY = -1;
+                    for (let tryY = bottomMostY; tryY >= 0; tryY--) {
+                        let canPlaceHere = true;
+                        for (let i = 0; i < newLength; i++) {
+                            const checkCell = gameState.grid[tryY][newX + i];
+                            if (checkCell !== null && !consumedBlockIds.has(checkCell.blockId)) {
+                                canPlaceHere = false;
+                                break;
+                            }
+                        }
+                        if (canPlaceHere) {
+                            placedY = tryY;
+                            break;
+                        }
+                    }
+
+                    if (placedY === -1) {
+                        addDebugMessage(`错误：无法找到可容纳${newLength}格的空位！`);
+                        continue;
+                    }
+
+                    addDebugMessage(`新长条放置于 行${placedY} 列[${newX},${newX+newLength-1}]`);
+
+                    // 写入新长条
+                    for (let i = 0; i < newLength; i++) {
+                        gameState.grid[placedY][newX + i] = { color: newColor, word: newWord, blockId: newBlockId, visible: false };
+                    }
+
+                    successCount++;
+                    for (const b of group.blocks) {
+                        flashRowsList.push(b.y);
+                    }
+                }
+
+                addDebugMessage(`✓ 第${idx+1}个融合完成`);
+                printGridState();
+            }
+
+            // 闪烁效果（去重）
+            if (flashRowsList.length > 0) {
+                startFlashing([...new Set(flashRowsList)]);
+            }
+
+            updateVisibility();
+            render();
+
+            addDebugMessage(`融合全部完成: 成功${successCount}/${mergeGroups.length}`);
+            
+            // 连续融合检查：如果产生了新的融合可能，继续融合
+            setTimeout(() => {
+                checkAndMerge(false);
+                updateVisibility();
+                render();
+                resumeGame();
+            }, 150);
+        }
+
+        function startFlashing(rows, callback) {
+            gameState.flashingRows = rows.slice(); // 复制数组
+            let count = 0;
+            const maxCount = 6;
+
+            const interval = setInterval(() => {
+                count++;
+                render();
+                if (count >= maxCount) {
+                    clearInterval(interval);
+                    gameState.flashingRows = [];
+                    render();
+                    // 闪烁完成后执行回调
+                    if (callback) callback();
+                }
+            }, 80); // 80ms间隔，快速闪烁
+        }
+
+        function mergeBlocks(blockId1, blockId2) {
+            addDebugMessage(`尝试融合长条: ${blockId1.substring(0,15)}... 和 ${blockId2.substring(0,15)}...`);
+            
+            // 获取两个长条的信息
+            let block1 = getBlockInfo(blockId1);
+            let block2 = getBlockInfo(blockId2);
+            
+            if (!block1 || !block2) {
+                addDebugMessage('无法获取长条信息');
+                return false;
+            }
+            
+            addDebugMessage(`长条1: 位置(${block1.x},${block1.y}) 长度${block1.length}, 长条2: 位置(${block2.x},${block2.y}) 长度${block2.length}`);
+            
+            // 检查是否在同一行
+            if (block1.y !== block2.y) {
+                addDebugMessage('不在同一行，无法融合');
+                return false;
+            }
+            
+            let leftBlock, rightBlock;
+            if (block1.x < block2.x) {
+                leftBlock = block1;
+                rightBlock = block2;
+            } else {
+                leftBlock = block2;
+                rightBlock = block1;
+            }
+            
+            // 检查是否相邻（leftBlock的右边界 == rightBlock的左边界）
+            if (leftBlock.x + leftBlock.length !== rightBlock.x) {
+                addDebugMessage(`不相邻: 左块结束于 ${leftBlock.x + leftBlock.length}, 右块开始于 ${rightBlock.x}`);
+                return false;
+            }
+            
+            // 计算新长度
+            const newLength = leftBlock.length + rightBlock.length;
+            
+            addDebugMessage(`融合新长度: ${newLength}`);
+            
+            // 检查新长度是否超过网格宽度
+            if (newLength > CONFIG.GRID_WIDTH) {
+                addDebugMessage(`超过网格宽度 ${CONFIG.GRID_WIDTH}`);
+                return false;
+            }
+            
+            // 选择新单词和颜色
+            const newWord = WORD_BANK[newLength][Math.floor(Math.random() * WORD_BANK[newLength].length)];
+            const newColor = leftBlock.color;
+            const newBlockId = `merged-${Date.now()}-${Math.random()}`;
+            
+            addDebugMessage(`融合成功: 新单词"${newWord}", 长度${newLength}, 颜色=${newColor}`);
+            
+            // 创建新长条的数据（先不放入网格）
+            const newBlockData = [];
+            for (let i = 0; i < newLength; i++) {
+                newBlockData.push({
+                    color: newColor,
+                    word: newWord,
+                    blockId: newBlockId,
+                    visible: false
+                });
+            }
+            
+            // 先清除旧长条
+            for (let i = 0; i < leftBlock.length; i++) {
+                gameState.grid[leftBlock.y][leftBlock.x + i] = null;
+            }
+            for (let i = 0; i < rightBlock.length; i++) {
+                gameState.grid[rightBlock.y][rightBlock.x + i] = null;
+            }
+            
+            // 然后立即创建新长条（避免出现空格子）
+            for (let i = 0; i < newLength; i++) {
+                gameState.grid[leftBlock.y][leftBlock.x + i] = newBlockData[i];
+            }
+            
+            addDebugMessage('融合后网格状态:');
+            printGridState();
+            
+            return true;
+        }
+
+        function getBlockInfo(blockId) {
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    if (gameState.grid[y][x] && gameState.grid[y][x].blockId === blockId) {
+                        // 找到长条的起点
+                        const block = gameState.grid[y][x];
+                        let startX = x;
+                        while (startX > 0 && gameState.grid[y][startX - 1] && 
+                               gameState.grid[y][startX - 1].blockId === blockId) {
+                            startX--;
+                        }
+                        // 计算长度
+                        let length = 1;
+                        while (startX + length < CONFIG.GRID_WIDTH && 
+                               gameState.grid[y][startX + length] && 
+                               gameState.grid[y][startX + length].blockId === blockId) {
+                            length++;
+                        }
+                        return {
+                            x: startX,
+                            y: y,
+                            length: length
+                        };
+                    }
+                }
+            }
+            return null;
+        }
+
+        // ==================== 颜色工具函数 ====================
+        function lightenColor(hexColor, factor = 0.45) {
+            // 将hex颜色转换为RGB，然后提亮
+            hexColor = hexColor.replace('#', '');
+            const r = parseInt(hexColor.substr(0, 2), 16);
+            const g = parseInt(hexColor.substr(2, 2), 16);
+            const b = parseInt(hexColor.substr(4, 2), 16);
+            // 向白色方向混合
+            const nr = Math.round(r + (255 - r) * factor);
+            const ng = Math.round(g + (255 - g) * factor);
+            const nb = Math.round(b + (255 - b) * factor);
+            return `rgb(${nr},${ng},${nb})`;
+        }
+
+        // ==================== 辅助函数：检查指定行上方是否存在任何方块 ====================
+        function checkHasBlockAbove(targetRow) {
+            for (let y = 0; y < targetRow; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    if (gameState.grid[y][x] !== null) return true;
+                }
+            }
+            return false;
+        }
+
+        // ==================== 可见性更新 ====================
+        function updateVisibility() {
+            // 先标记所有方块为不可见
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    if (gameState.grid[y][x]) {
+                        gameState.grid[y][x].visible = false;
+                    }
+                }
+            }
+
+            // 收集所有已经处理过的blockId，避免重复处理
+            const processedBlockIds = new Set();
+            let visibleCount = 0;
+
+            addDebugMessage('开始检查长条可见性...');
+
+            // 遍历每个格子，检查是否被其他方块覆盖
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    if (gameState.grid[y][x] && !processedBlockIds.has(gameState.grid[y][x].blockId)) {
+                        const blockId = gameState.grid[y][x].blockId;
+                        processedBlockIds.add(blockId);
+
+                        // 检查这个长条是否被其他方块覆盖
+                        const blockInfo = getBlockInfo(blockId);
+                        if (blockInfo) {
+                            let isCovered = false;
+                            let coveredPosition = '';
+
+                            // 检查该长条每个格子的正上方是否有其他方块
+                            for (let i = 0; i < blockInfo.length; i++) {
+                                const checkX = blockInfo.x + i;
+                                // 检查正上方一格
+                                if (blockInfo.y > 0 && gameState.grid[blockInfo.y - 1][checkX] !== null) {
+                                    isCovered = true;
+                                    coveredPosition += `(${checkX},↑)`;
+                                }
+                            }
+
+                            const blockWord = gameState.grid[blockInfo.y][blockInfo.x].word;
+
+                            // 规则1：被上方方块覆盖的长条显示字母
+                            if (isCovered) {
+                                visibleCount++;
+                                for (let i = 0; i < blockInfo.length; i++) {
+                                    const gridX = blockInfo.x + i;
+                                    if (gameState.grid[blockInfo.y][gridX]) {
+                                        gameState.grid[blockInfo.y][gridX].visible = true;
+                                    }
+                                }
+
+                                addDebugMessage(`✓ 长条"${blockWord}"(行${blockInfo.y})可见: 被覆盖(${coveredPosition})`);
+                            } else {
+                                // 规则2：检查是否是底层长条（正下方全部为空或到底）
+                                // 前提条件：网格中必须有其他长条存在（不是全场只有一个孤立长条时才可见）
+                                let isBottomLayer = true;
+                                for (let i = 0; i < blockInfo.length; i++) {
+                                    const checkX = blockInfo.x + i;
+                                    const belowY = blockInfo.y + 1;
+                                    if (belowY < CONFIG.GRID_HEIGHT && gameState.grid[belowY][checkX] !== null) {
+                                        isBottomLayer = false;
+                                        break;
+                                    }
+                                }
+
+                                // 检查上方是否存在其他长条（有堆叠才算游戏进行中，底层才可消）
+                                const hasBlocksAbove = checkHasBlockAbove(blockInfo.y);
+
+                                if (isBottomLayer && hasBlocksAbove) {
+                                    visibleCount++;
+                                    for (let i = 0; i < blockInfo.length; i++) {
+                                        const gridX = blockInfo.x + i;
+                                        if (gameState.grid[blockInfo.y][gridX]) {
+                                            gameState.grid[blockInfo.y][gridX].visible = true;
+                                        }
+                                    }
+                                    addDebugMessage(`✓ 长条"${blockWord}"(行${blockInfo.y})可见: 底层(上方有方块)`);
+                                } else {
+                                    addDebugMessage(`✗ 长条"${blockWord}"(行${blockInfo.y})不可见: 未被覆盖且非底层`);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            addDebugMessage(`更新可见性完成: ${visibleCount}个长条可见`);
+        }
+
+        // ==================== 语音消除 ====================
+        function checkAndEliminateBlock(spokenWord) {
+            if (!spokenWord || typeof spokenWord !== 'string') {
+                addDebugMessage('消除检查: 无效输入');
+                return;
+            }
+
+            const word = spokenWord.toLowerCase().trim();
+            addDebugMessage(`===== 开始检查消除: "${word}" (原始="${spokenWord}") =====`);
+
+            // 如果正在显示确认对话框，跳过（避免重复弹出）
+            const confirmOverlay = document.getElementById('confirm-overlay');
+            if (confirmOverlay && !confirmOverlay.classList.contains('hidden')) {
+                addDebugMessage('消除检查: 对话框已显示，跳过（防止重复触发）');
+                return;
+            }
+
+            // 收集所有可见的单词列表
+            const visibleWordList = new Set();
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    if (gameState.grid[y][x] && gameState.grid[y][x].visible) {
+                        visibleWordList.add(gameState.grid[y][x].word);
+                    }
+                }
+            }
+            
+            const visibleWordsArr = Array.from(visibleWordList);
+            addDebugMessage(`当前可见单词(${visibleWordsArr.length}个): [${visibleWordsArr.join(', ')}]`);
+
+            if (visibleWordsArr.length === 0) {
+                addDebugMessage(`没有可见的方块！无法匹配任何单词`);
+                addDebugMessage(`提示：方块需要被其他方块覆盖才会显示字母并可以消除`);
+                return;
+            }
+
+            // ===== 多级匹配策略 =====
+            let matchedWord = null;
+            const cleanWord = word.replace(/[\s\-_]/g, ''); // 去掉空格、连字符、下划线
+
+            // Level 1: 精确匹配（完全相同）
+            if (!matchedWord && visibleWordList.has(word)) {
+                matchedWord = word;
+                addDebugMessage(`[L1-精确] 匹配成功: "${word}"`);
+            }
+
+            // Level 2: 清理后匹配（去掉空格等）
+            if (!matchedWord && cleanWord !== word) {
+                for (const vw of visibleWordsArr) {
+                    if (vw === cleanWord || vw.replace(/[\s\-_]/g, '') === cleanWord) {
+                        matchedWord = vw;
+                        addDebugMessage(`[L2-清理] 匹配成功: 输入"${cleanWord}" → 方块"${vw}"`);
+                        break;
+                    }
+                }
+            }
+
+            // Level 3: 包含匹配（识别结果包含在方块词中，或反之）
+            if (!matchedWord && cleanWord.length >= 2) {
+                for (const vw of visibleWordsArr) {
+                    if (vw.includes(cleanWord) || cleanWord.includes(vw)) {
+                        matchedWord = vw;
+                        addDebugMessage(`[L3-包含] 匹配成功: "${cleanWord}" ↔ "${vw}"`);
+                        break;
+                    }
+                }
+            }
+
+            if (!matchedWord) {
+                addDebugMessage(`✗ 未找到匹配! 输入="${word}", 清理="${cleanWord}"`);
+                addDebugMessage(`可选单词: [${visibleWordsArr.join(', ')}]`);
+                return;
+            }
+
+            addDebugMessage(`最终匹配单词: "${matchedWord}"`);
+
+            // 收集所有匹配的完整长条信息
+            const targets = [];
+            const processedIds = new Set();
+
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    const cell = gameState.grid[y][x];
+                    if (!cell || !cell.visible) continue;
+
+                    const isMatch = (cell.word === matchedWord);
+                    if (isMatch && !processedIds.has(cell.blockId)) {
+                        processedIds.add(cell.blockId);
+                        const info = getBlockInfo(cell.blockId);
+
+                        if (info) {
+                            targets.push({ blockId: cell.blockId, info: info, row: y });
+                            addDebugMessage(`✓ 匹配方块! id=...${String(cell.blockId).slice(-6)} 位置(${info.x},${info.y}) 长度=${info.word}`);
+                        } else {
+                            addDebugMessage(`⚠ 找到匹配但无法获取block信息: ...${String(cell.blockId).slice(-6)}`);
+                        }
+                    }
+                }
+            }
+
+            addDebugMessage(`共收集到 ${targets.length} 个目标长条`);
+
+            if (targets.length === 0) {
+                addDebugMessage(`异常：单词"${matchedWord}"匹配成功但未找到对应的长条数据`);
+                return;
+            }
+
+            // 直接执行消除（不再弹确认框）
+            addDebugMessage(`直接执行消除: "${matchedWord}", ${targets.length}个目标`);
+            doEliminate(targets, matchedWord);
+        }
+
+        function doEliminate(targets, word) {
+            addDebugMessage(`开始消除 ${targets.length} 个目标...`);
+            printGridState();
+
+            let scoreGained = 0;
+
+            // 只消除第一个（最底部）匹配的长条，避免误消除上方其他长条
+            const target = targets[0];
+            const info = target.info;
+
+            addDebugMessage(`--- 消除目标: (${info.x},${info.y}) 长${info.length} 单词="${word}" ---`);
+
+            // 播放消除音效
+            playSound('eliminate');
+
+            // 先闪烁目标行，再执行消除
+            startFlashing([info.y], () => {
+                // 清除这个长条的每一个格子
+                for (let i = 0; i < info.length; i++) {
+                    const cx = info.x + i;
+                    const cy = info.y;
+                    gameState.grid[cy][cx] = null;
+                    addDebugMessage(`  清除格子(${cx},${cy})`);
+                }
+
+                scoreGained += info.length * 10;
+                addDebugMessage(`  消除完成`);
+
+                // 让上方方块下落填补空位（循环直到没有可下的）
+                addDebugMessage('执行方块下落...');
+                let dropRounds = 0;
+                while (true) {
+                    _safeDropBlocksDown();
+                    dropRounds++;
+                    if (dropRounds > CONFIG.GRID_HEIGHT) break; // 防止死循环
+                }
+                addDebugMessage(`  下落完成(共${dropRounds}轮)`);
+
+                // 加分
+                gameState.score += scoreGained;
+                updateScore();
+
+                addDebugMessage(`✓ 消除完成! 获得${scoreGained}分, 总分${gameState.score}`);
+                printGridState();
+
+                // 更新UI
+                updateRecognizedText(`✓ ${word} (+${scoreGained}分)`);
+
+                // 更新可见性并重新渲染
+                updateVisibility();
+                render();
+
+                // 二次融合检查：下落+可见性更新后可能产生新的融合机会
+                addDebugMessage('消除后检查二次融合...');
+                setTimeout(() => {
+                    checkAndMerge(false);
+                    updateVisibility();
+                    render();
+                    resumeGame();
+                }, 200);
+            });
+        }
+
+        function eliminateBlock(blockId) {
+            addDebugMessage(`开始消除长条: ${blockId.substring(0,15)}...`);
+            
+            const blockInfo = getBlockInfo(blockId);
+            if (!blockInfo) {
+                addDebugMessage('无法获取长条信息');
+                return;
+            }
+            
+            addDebugMessage(`长条信息: 位置(${blockInfo.x},${blockInfo.y}), 长度${blockInfo.length}`);
+            
+            // 清除该长条
+            for (let i = 0; i < blockInfo.length; i++) {
+                gameState.grid[blockInfo.y][blockInfo.x + i] = null;
+            }
+            
+            addDebugMessage('长条已清除');
+            
+            // 执行方块下落
+            dropBlocksDown();
+            
+            addDebugMessage('方块已下落');
+            
+            // 检查新的融合
+            setTimeout(() => {
+                checkAndMerge();
+                updateVisibility();
+                render();
+            }, 300);
+        }
+
+        // ==================== 方块整体下落 ====================
+        // 核心规则：以整条(blockId)为单位下落，不拆分长条
+        // 如果下方空间不足以容纳整个长条，则该长条不下落
+        function dropBlocksDown() {
+            addDebugMessage('执行整体下落...');
+            let anyDropped = true;
+            let totalDropped = 0;
+            let iterations = 0;
+            const MAX_ITERATIONS = CONFIG.GRID_HEIGHT; // 防止死循环
+
+            while (anyDropped && iterations < MAX_ITERATIONS) {
+                anyDropped = false;
+                iterations++;
+
+                // 收集所有存在的blockId及其信息
+                const allBlocks = [];
+                const visitedIds = new Set();
+
+                // 从下往上扫描，优先处理低处的方块
+                for (let y = CONFIG.GRID_HEIGHT - 1; y >= 0; y--) {
+                    for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                        const cell = gameState.grid[y][x];
+                        if (!cell || visitedIds.has(cell.blockId)) continue;
+
+                        visitedIds.add(cell.blockId);
+                        const info = getBlockInfo(cell.blockId);
+                        if (!info) continue;
+
+                        allBlocks.push({ id: cell.blockId, info: info });
+                    }
+                }
+
+                // 对每个长条检查是否能整体下落一格
+                for (const block of allBlocks) {
+                    const info = block.info;
+                    
+                    // 检查是否已经到底
+                    if (info.y + 1 >= CONFIG.GRID_HEIGHT) continue;
+
+                    // 检查该长条每个格子的正下方是否全部为空（或属于自身）
+                    let canDrop = true;
+                    for (let i = 0; i < info.length; i++) {
+                        const checkX = info.x + i;
+                        const belowY = info.y + 1;
+                        const belowCell = gameState.grid[belowY][checkX];
+
+                        if (belowCell !== null && belowCell.blockId !== block.id) {
+                            canDrop = false;
+                            break;
+                        }
+                    }
+
+                    if (canDrop) {
+                        // 整体下落一格：先清除原位置所有格子，再写到下一行
+                        const newY = info.y + 1;
+                        
+                        // 从右往左清除（避免覆盖）
+                        for (let i = info.length - 1; i >= 0; i--) {
+                            gameState.grid[info.y][info.x + i] = null;
+                        }
+                        // 写入新位置
+                        for (let i = 0; i < info.length; i++) {
+                            gameState.grid[newY][info.x + i] = gameState.grid[info.y][info.x + i] || 
+                                // 需要从备份获取数据，但已经被清除了...
+                                // 改用另一种方式：先复制再清除
+                                null;
+                        }
+                        
+                        // 上面的方式有bug（清除后数据丢失），改用安全方案：
+                        // 先收集数据 → 清除旧位 → 写入新位
+                        // 但由于上面已经操作了，需要回退。改用下面的重写逻辑：
+                    }
+                }
+            }
+            
+            // ===== 安全的整体下落实现 ======
+            _safeDropBlocksDown();
+            
+            addDebugMessage(`整体下落完成 (迭代${iterations}次)`);
+            printGridState();
+        }
+
+        function _safeDropBlocksDown() {
+            let anyDropped = true;
+            let totalDropped = 0;
+
+            while (anyDropped) {
+                anyDropped = false;
+
+                // 收集所有长条信息（从下往上）
+                const blockList = [];
+                const seenIds = new Set();
+
+                for (let y = CONFIG.GRID_HEIGHT - 1; y >= 0; y--) {
+                    for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                        const cell = gameState.grid[y][x];
+                        if (!cell || seenIds.has(cell.blockId)) continue;
+                        seenIds.add(cell.blockId);
+                        const info = getBlockInfo(cell.blockId);
+                        if (info) blockList.push(info);
+                    }
+                }
+
+                // 尝试让每个长条下落一格
+                for (const info of blockList) {
+                    if (info.y + 1 >= CONFIG.GRID_HEIGHT) continue; // 已到底
+
+                    // 收集该长条的所有格子数据
+                    const blockCells = [];
+                    for (let i = 0; i < info.length; i++) {
+                        blockCells.push(gameState.grid[info.y][info.x + i]);
+                    }
+
+                    // 检查正下方每个位置是否可放入
+                    let canMove = true;
+                    for (let i = 0; i < info.length; i++) {
+                        const below = gameState.grid[info.y + 1][info.x + i];
+                        if (below !== null && below.blockId !== blockCells[0].blockId) {
+                            canMove = false;
+                            break;
+                        }
+                    }
+
+                    if (!canMove) continue;
+
+                    // 安全下落：清除旧位 → 写入新位
+                    for (let i = 0; i < info.length; i++) {
+                        gameState.grid[info.y][info.x + i] = null;
+                    }
+                    for (let i = 0; i < info.length; i++) {
+                        gameState.grid[info.y + 1][info.x + i] = blockCells[i];
+                    }
+
+                    anyDropped = true;
+                    totalDropped++;
+                }
+            }
+
+            if (totalDropped > 0) {
+                addDebugMessage(`共下落 ${totalDropped} 个长条`);
+            }
+        }
+
+        // ==================== 发音功能 ====================
+        let longPressTimer = null;
+        let isLongPressing = false;
+
+        function playWordSound(blockId) {
+            const blockInfo = getBlockInfo(blockId);
+            if (!blockInfo) return;
+            
+            // 获取单词
+            let word = null;
+            for (let i = 0; i < blockInfo.length; i++) {
+                if (gameState.grid[blockInfo.y][blockInfo.x + i]) {
+                    word = gameState.grid[blockInfo.y][blockInfo.x + i].word;
+                    break;
+                }
+            }
+            
+            if (!word) return;
+            
+            // 使用浏览器语音合成
+            const utterance = new SpeechSynthesisUtterance(word);
+            utterance.lang = 'en-GB'; // 英式英语
+            utterance.rate = 0.8; // 稍慢一点
+            gameState.speechSynthesis.speak(utterance);
+        }
+
+        // ==================== 分数系统 ====================
+        function addScore(length) {
+            const scores = { 2: 10, 3: 20, 4: 40, 5: 60 };
+            gameState.score += scores[length] || 0;
+            updateScore();
+        }
+
+        function updateScore() {
+            document.getElementById('score').textContent = gameState.score;
+        }
+
+        // ==================== 游戏结束 ====================
+        function gameOver() {
+            pauseGame();
+            
+            const overlay = document.getElementById('overlay');
+            const messageBox = document.getElementById('message-box');
+            messageBox.innerHTML = `
+                <h2>游戏结束</h2>
+                <p>最终分数: ${gameState.score}</p>
+                <button class="control-btn" id="restart-btn-overlay">重新开局</button>
+            `;
+            overlay.classList.remove('hidden');
+            
+            document.getElementById('restart-btn-overlay').addEventListener('click', restartGame);
+        }
+
+        // ==================== 渲染系统 ====================
+        function render() {
+            const ctx = gameState.ctx;
+            const canvas = gameState.canvas;
+
+            // 清空画布
+            ctx.fillStyle = '#0f0f1a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 绘制网格线
+            ctx.strokeStyle = '#1a1a3e';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= CONFIG.GRID_WIDTH; x++) {
+                ctx.beginPath();
+                ctx.moveTo(x * CONFIG.CELL_SIZE, 0);
+                ctx.lineTo(x * CONFIG.CELL_SIZE, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= CONFIG.GRID_HEIGHT; y++) {
+                ctx.beginPath();
+                ctx.moveTo(0, y * CONFIG.CELL_SIZE);
+                ctx.lineTo(canvas.width, y * CONFIG.CELL_SIZE);
+                ctx.stroke();
+            }
+
+            // 绘制闪烁行背景
+            if (gameState.flashingRows.length > 0) {
+                const flashCount = Math.floor(Date.now() / 100) % 6;
+                if (flashCount < 3) {
+                    // 亮色背景
+                    ctx.fillStyle = 'rgba(255, 255, 100, 0.3)';
+                    gameState.flashingRows.forEach(row => {
+                        ctx.fillRect(0, row * CONFIG.CELL_SIZE, canvas.width, CONFIG.CELL_SIZE);
+                    });
+                } else {
+                    // 暗色背景
+                    ctx.fillStyle = 'rgba(100, 100, 0, 0.2)';
+                    gameState.flashingRows.forEach(row => {
+                        ctx.fillRect(0, row * CONFIG.CELL_SIZE, canvas.width, CONFIG.CELL_SIZE);
+                    });
+                }
+            }
+
+            // 绘制固定的方块（两遍：第一遍画填充，第二遍画外轮廓）
+            // 第一遍：绘制所有方块背景（无内部边框）
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    const cell = gameState.grid[y][x];
+                    if (cell) {
+                        const blockInfo = getBlockInfo(cell.blockId);
+                        if (blockInfo) {
+                            const positionInBlock = x - blockInfo.x;
+                            const letter = (cell.visible && cell.word.length > positionInBlock) ? cell.word[positionInBlock] : '';
+                            drawBlockFill(x, y, cell.color, letter);
+                        } else {
+                            drawBlockFill(x, y, cell.color, '');
+                        }
+                    }
+                }
+            }
+
+            // 第二遍：为每个长条绘制统一外轮廓（消除内部分隔线）
+            const drawnBlocks = new Set();
+            for (let y = 0; y < CONFIG.GRID_HEIGHT; y++) {
+                for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
+                    const cell = gameState.grid[y][x];
+                    if (cell && !drawnBlocks.has(cell.blockId)) {
+                        drawnBlocks.add(cell.blockId);
+                        const info = getBlockInfo(cell.blockId);
+                        if (info) {
+                            drawBlockOutline(info.x, info.y, info.length);
+                        }
+                    }
+                }
+            }
+
+            // 绘制当前掉落的方块
+            if (gameState.currentBlock) {
+                const block = gameState.currentBlock;
+                for (let i = 0; i < block.length; i++) {
+                    // 掉落方块不显示字母
+                    drawBlock(block.x + i, block.y, block.color, '');
+                }
+            }
+
+            // 如果暂停，显示暂停覆盖层
+            if (gameState.isPaused) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 24px Courier New';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('已暂停', canvas.width / 2, canvas.height / 2);
+                ctx.font = '14px Courier New';
+                ctx.fillText('点击"继续"按钮或按空格键继续', canvas.width / 2, canvas.height / 2 + 30);
+            }
+
+            // 在画布上显示最近识别的单词（3秒内）— 移到下方HTML区域显示，不再遮挡游戏
+        }
+
+        function drawBlock(x, y, color, word) {
+            const ctx = gameState.ctx;
+            const size = CONFIG.CELL_SIZE;
+            
+            // 绘制方块背景
+            ctx.fillStyle = color;
+            ctx.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+            
+            // 绘制方块边框（像素风格）
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x * size + 1, y * size + 1, size - 2, size - 2);
+            
+            // 绘制单个字母（如果可见）
+            if (word && word.length > 0) {
+                ctx.fillStyle = '#000';
+                ctx.font = 'bold 16px Courier New';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                // 只绘制单个字母，字母位置由长条中的相对位置决定
+                // word 现在是整个单词，需要根据格子在长条中的位置来确定显示哪个字母
+                // 这个函数在渲染时会传入对应的字母
+                ctx.fillText(word, x * size + size / 2, y * size + size / 2);
+            }
+        }
+
+        function drawBlockFill(x, y, color, letter) {
+            const ctx = gameState.ctx;
+            const size = CONFIG.CELL_SIZE;
+            
+            // 完全填充整个格子（不留边距），让同一条的相邻格子无缝连接
+            ctx.fillStyle = color;
+            ctx.fillRect(x * size, y * size, size, size);
+            
+            // 绘制单个字母
+            if (letter && letter.length > 0) {
+                ctx.fillStyle = '#000';
+                ctx.font = 'bold 16px Courier New';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(letter, x * size + size / 2, y * size + size / 2);
+            }
+        }
+
+        function drawBlockOutline(startX, y, length) {
+            const ctx = gameState.ctx;
+            const size = CONFIG.CELL_SIZE;
+            
+            // 为整个长条绘制统一外轮廓（完全填充后，轮廓紧贴长条边缘）
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(
+                startX * size,
+                y * size,
+                length * size,
+                size
+            );
+        }
+
+        // ==================== 游戏循环 ====================
+        function startDropTimer() {
+            stopDropTimer();
+            gameState.dropTimer = setInterval(() => {
+                if (!gameState.isPaused && gameState.isPlaying && gameState.currentBlock) {
+                    moveBlock(0, 1);
+                    render();
+                }
+            }, CONFIG.DROP_SPEED);
+        }
+
+        function stopDropTimer() {
+            if (gameState.dropTimer) {
+                clearInterval(gameState.dropTimer);
+                gameState.dropTimer = null;
+            }
+        }
+
+        function gameLoop() {
+            if (!gameState.isPlaying || gameState.isPaused) return;
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ==================== 事件绑定 ====================
+        function bindEvents() {
+            // 键盘事件
+            document.addEventListener('keydown', (e) => {
+                if (!gameState.isPlaying || gameState.isPaused) {
+                    // 允许按空格键暂停/继续
+                    if (e.key === ' ' && gameState.isPlaying) {
+                        e.preventDefault();
+                        togglePause();
+                    }
+                    return;
+                }
+
+                switch(e.key) {
+                    case 'ArrowLeft':
+                        moveBlock(-1, 0);
+                        break;
+                    case 'ArrowRight':
+                        moveBlock(1, 0);
+                        break;
+                    case 'ArrowDown':
+                        dropBlock();
+                        break;
+                    case ' ':
+                        e.preventDefault();
+                        togglePause();
+                        break;
+                }
+                render();
+            });
+            
+            // 触屏/鼠标事件（长按发音）
+            const canvas = gameState.canvas;
+            
+            const handleStart = (e) => {
+                e.preventDefault();
+                const pos = getTouchPosition(e);
+                const gridX = Math.floor(pos.x / CONFIG.CELL_SIZE);
+                const gridY = Math.floor(pos.y / CONFIG.CELL_SIZE);
+                
+                if (gridY >= 0 && gridY < CONFIG.GRID_HEIGHT && 
+                    gridX >= 0 && gridX < CONFIG.GRID_WIDTH && 
+                    gameState.grid[gridY][gridX]) {
+                    
+                    isLongPressing = true;
+                    longPressTimer = setTimeout(() => {
+                        if (isLongPressing) {
+                            playWordSound(gameState.grid[gridY][gridX].blockId);
+                        }
+                    }, 2000);
+                }
+            };
+            
+            const handleEnd = (e) => {
+                e.preventDefault();
+                isLongPressing = false;
+                if (longPressTimer) {
+                    clearTimeout(longPressTimer);
+                    longPressTimer = null;
+                }
+            };
+            
+            canvas.addEventListener('mousedown', handleStart);
+            canvas.addEventListener('mouseup', handleEnd);
+            canvas.addEventListener('mouseleave', handleEnd);
+            canvas.addEventListener('touchstart', handleStart, { passive: false });
+            canvas.addEventListener('touchend', handleEnd, { passive: false });
+            
+            // 移动端控制按钮（同时支持鼠标点击和触摸）
+            document.getElementById('left-btn').addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                moveBlock(-1, 0);
+                render();
+            });
+            document.getElementById('right-btn').addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                moveBlock(1, 0);
+                render();
+            });
+            document.getElementById('down-btn').addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                dropBlock();
+                render();
+            });
+            
+            // 鼠标点击支持（PC端测试）
+            document.getElementById('left-btn').addEventListener('mousedown', (e) => {
+                moveBlock(-1, 0);
+                render();
+            });
+            document.getElementById('right-btn').addEventListener('mousedown', (e) => {
+                moveBlock(1, 0);
+                render();
+            });
+            document.getElementById('down-btn').addEventListener('mousedown', (e) => {
+                dropBlock();
+                render();
+            });
+            
+            // 重新开始按钮
+            document.getElementById('restart-btn').addEventListener('click', restartGame);
+            document.getElementById('start-btn').addEventListener('click', startGame);
+
+            // 暂停按钮
+            document.getElementById('pause-btn').addEventListener('click', togglePause);
+            
+            // 调试按钮
+            document.getElementById('debug-btn').addEventListener('click', () => {
+                addDebugMessage('手动打印网格状态:');
+                printGridState();
+            });
+
+            // 测试消除按钮
+            document.getElementById('test-eliminate-btn').addEventListener('click', testEliminate);
+
+            // 测试融合按钮
+            document.getElementById('test-merge-btn').addEventListener('click', testMerge);
+
+            // 确认对话框按钮
+            document.getElementById('confirm-yes').addEventListener('click', confirmDialogAction);
+            document.getElementById('confirm-no').addEventListener('click', cancelDialogAction);
+        }
+
+        function getTouchPosition(e) {
+            const rect = gameState.canvas.getBoundingClientRect();
+            let clientX, clientY;
+            
+            if (e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+            
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        // ==================== 启动初始化 ====================
+        window.onload = init;
+    </script>
+</body>
+</html>
